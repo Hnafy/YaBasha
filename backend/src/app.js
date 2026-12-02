@@ -45,6 +45,9 @@ app.use('/api/reports', reportsRouter)
 app.use('/api/scan', scanRouter)
 app.use('/api/card', cardRouter)
 app.use('/api/rewards', rewardsRouter)
+app.get('/api/health', (req,res)=>{
+  res.send("app running")
+})
 
 app.use(notFound)
 app.use(errorHandler)
