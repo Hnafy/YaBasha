@@ -12,12 +12,30 @@ async function expireRewards(cardId) {
   await Reward.updateMany({ cardId, status: 'active', expiresAt: { $lte: new Date() } }, { $set: { status: 'expired' } })
 }
 
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// Only cards that have at least one stamp are relevant to the admin cards page.
+// A customer's first scan creates that stamp, so they appear here immediately.
 export const adminListCards = asyncHandler(async (req, res) => {
   const q = String(req.query.q || '').trim()
-  let cards = await Card.find().sort({ updatedAt: -1 }).limit(50)
-  if (q) {
-    cards = cards.filter((c) => c._id.toString().includes(q))
+  const regex = q ? new RegExp(escapeRegExp(q), 'i') : null
+
+  const stampedCardIds = await Stamp.distinct('cardId')
+  let cards = stampedCardIds.length
+    ? await Card.find({ _id: { $in: stampedCardIds } }).sort({ updatedAt: -1 })
+    : []
+
+  if (regex) {
+    const [stampMatches, rewardMatches] = await Promise.all([
+      Stamp.distinct('cardId', { code: regex }),
+      Reward.distinct('cardId', { shortCode: regex }),
+    ])
+    const matchedIds = new Set([...stampMatches, ...rewardMatches].map(String))
+    cards = cards.filter((card) => regex.test(card._id.toString()) || matchedIds.has(card._id.toString()))
   }
+
   const data = await Promise.all(cards.map(async (card) => {
     // Activation is scoped to this card and rewards are issued here too, so an
     // admin view behaves like a customer read instead of a global mutation.
@@ -88,6 +106,20 @@ export const grantGoodwill = asyncHandler(async (req, res) => {
   await card.save()
   await logAudit({ user: req.user?.name, action: 'اختام تعويض', target: card._id.toString(), meta: `${count} stamps` })
   res.json({ success: true, data: { added: count } })
+})
+
+export const freezeCardStamps = asyncHandler(async (req, res) => {
+  const card = await Card.findById(req.params.id)
+  if (!card) throw new ApiError(404, 'الكارت غير موجود')
+  // Only active stamps are frozen; pending stamps still follow their normal
+  // next-day activation, and frozen stamps can be restored by transferFrozen.
+  const result = await Stamp.updateMany(
+    { cardId: card._id, status: 'active' },
+    { $set: { status: 'frozen' } },
+  )
+  const frozen = result.modifiedCount || 0
+  await logAudit({ user: req.user?.name, action: 'تجميد أختام', target: card._id.toString(), meta: `${frozen}` })
+  res.json({ success: true, data: { frozen } })
 })
 
 export const transferFrozen = asyncHandler(async (req, res) => {

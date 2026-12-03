@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { ArrowLeft, Camera, Check, Eye, Keyboard, LockKey, QrCode, SignOut, UserCircle, Warning, X } from '@phosphor-icons/react'
 import jsQR from 'jsqr'
 import { Button, Field, IconButton, Input, Notice, StatusPill } from '../../components/ui.jsx'
+import { OtpInput } from '../../components/OtpInput.jsx'
 import { CashierShell } from '../../components/Layouts.jsx'
 import { Logo } from '../../components/Logo.jsx'
 import { useStore } from '../../lib/store.jsx'
@@ -134,8 +135,7 @@ export function CashierPage() {
   const navigate = useNavigate()
   useEffect(() => { store.loadAudit() }, [store.loadAudit])
   const [tab, setTab] = useState('code')
-  const [digits, setDigits] = useState(['K', '7', '', '', '', ''])
-  const refs = useRef([])
+  const [digits, setDigits] = useState(['', '', '', '', '', ''])
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const detectorRef = useRef(null)
@@ -238,15 +238,6 @@ export function CashierPage() {
     if (tab !== 'scan') stopCamera()
   }, [tab])
 
-  const setDigit = (index, value) => {
-    const char = value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(-1)
-    const next = [...digits]
-    next[index] = char
-    setDigits(next)
-    if (char && index < 5) refs.current[index + 1]?.focus()
-    if (next.every(Boolean)) window.setTimeout(() => preview(next.join('')), 150)
-  }
-
   return (
     <CashierShell title="استبدال جايزة">
       <div className="flex items-center justify-between gap-3">
@@ -274,26 +265,18 @@ export function CashierPage() {
       {tab === 'code' ? (
         <div className="mt-5 rounded-lg border border-night-800 bg-night-900 p-5">
           <p className="mb-4 text-sm font-semibold text-night-muted">كود الجايزة</p>
-          <div className="flex gap-2" dir="ltr">
-            {digits.map((digit, index) => (
-              <input
-                key={index}
-                ref={(element) => { refs.current[index] = element }}
-                value={digit}
-                onChange={(event) => setDigit(index, event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Backspace' && !digit && index > 0) refs.current[index - 1]?.focus()
-                }}
-                maxLength={1}
-                inputMode="text"
-                autoCapitalize="characters"
-                aria-label={`خانة ${index + 1}`}
-                className="h-14 min-w-0 flex-1 rounded-md border-2 border-gold-400/40 bg-burgundy-950 text-center font-mono text-xl font-bold text-gold-hi outline-none focus:border-gold-400 focus:ring-3 focus:ring-gold-400/30 sm:h-16 sm:text-2xl"
-              />
-            ))}
-          </div>
+          <OtpInput
+            length={6}
+            value={digits}
+            onChange={setDigits}
+            onComplete={(code) => window.setTimeout(() => preview(code), 150)}
+            normalize={extractRewardCode}
+            ariaLabel="خانة"
+            className="flex"
+            inputClassName="h-14 min-w-0 flex-1 rounded-md border-2 border-gold-400/40 bg-burgundy-950 text-center font-mono text-xl font-bold text-gold-hi outline-none focus:border-gold-400 focus:ring-3 focus:ring-gold-400/30 sm:h-16 sm:text-2xl"
+          />
           <Button variant="gold" full size="lg" className="mt-5" onClick={() => preview(digits.join(''))}>معاينة الجايزة</Button>
-          <p className="mt-4 text-center text-xs text-night-muted">التركيز بيتنقل تلقائيًا، والمعاينة بتظهر لما تكمل 6 حروف.</p>
+          <p className="mt-4 text-center text-xs text-night-muted">التركيز بيتنقل تلقائيًا، وتقدر تلصق الكود كامل مرة واحدة، والمعاينة بتظهر لما تكمل 6 حروف.</p>
         </div>
       ) : (
         <div className="mt-5 overflow-hidden rounded-lg border-2 border-gold-400/60 bg-burgundy-950">

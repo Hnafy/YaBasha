@@ -2,7 +2,7 @@ import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
 import { requireAuth, requireRole } from '../../middlewares/auth.js'
 import { clearBanner, createRecovery, createTransfer, claimTransfer, getCard, listDevices, recoverCard, revokeDevice, saveCardMethod } from './card.controller.js'
-import { adminGetCard, adminListCards, grantGoodwill, suspendCard, transferFrozen } from './card.admin.controller.js'
+import { adminGetCard, adminListCards, freezeCardStamps, grantGoodwill, suspendCard, transferFrozen } from './card.admin.controller.js'
 
 const recoverLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false })
 
@@ -22,4 +22,5 @@ cardRouter.get('/admin/list', requireAuth, requireRole('owner'), adminListCards)
 cardRouter.get('/admin/:id', requireAuth, requireRole('owner'), adminGetCard)
 cardRouter.post('/admin/:id/suspend', requireAuth, requireRole('owner'), suspendCard)
 cardRouter.post('/admin/:id/goodwill', requireAuth, requireRole('owner'), grantGoodwill)
+cardRouter.post('/admin/:id/freeze-stamps', requireAuth, requireRole('owner'), freezeCardStamps)
 cardRouter.post('/admin/:id/transfer-frozen', requireAuth, requireRole('owner'), transferFrozen)

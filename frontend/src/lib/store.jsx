@@ -19,6 +19,7 @@ const empty = {
   users: [],
   audit: [],
   adminRewards: [],
+  adminCards: [],
   settings: { cafeName: 'يا باشا', maxPendingStamps: 7, greenLimit: 15, yellowLimit: 25 },
   card: { id: '—', stamps: [], rewards: [], devices: [], savedMethod: null, recoveryCode: null, completedCycles: 0, status: 'active', newDeviceBanner: false, hasRecoveryCode: false },
   session: null,
@@ -148,6 +149,18 @@ export function StoreProvider({ children }) {
     finally { markLoading('adminRewards', false) }
   }, [auth.user])
 
+  const loadAdminCards = useCallback(async (force = false) => {
+    if (!auth.user || auth.user.role !== 'owner') return
+    if (!force && isLoaded('adminCards')) return
+    markLoading('adminCards', true)
+    try {
+      const data = await apiClient.get('/card/admin/list')
+      setState((prev) => ({ ...prev, adminCards: data.cards || [] }))
+      markLoaded('adminCards')
+    } catch (e) { setError(e.message || 'تعذر تحميل كروت العملاء') }
+    finally { markLoading('adminCards', false) }
+  }, [auth.user])
+
   // Reset loaded flags when user identity changes (login/logout/role switch)
   useEffect(() => {
     loadedRef.current = {}
@@ -161,10 +174,11 @@ export function StoreProvider({ children }) {
     const map = {
       card: loadCard, products: loadProducts, batches: loadBatches, settings: loadSettings,
       users: loadUsers, audit: loadAudit, reports: loadReports, adminRewards: loadAdminRewards,
+      adminCards: loadAdminCards,
     }
     const targets = keys.length ? keys : Object.keys(map).filter((k) => loadedRef.current[k])
     await Promise.all(targets.map((k) => map[k]?.(true)))
-  }, [loadCard, loadProducts, loadBatches, loadSettings, loadUsers, loadAudit, loadReports, loadAdminRewards])
+  }, [loadCard, loadProducts, loadBatches, loadSettings, loadUsers, loadAudit, loadReports, loadAdminRewards, loadAdminCards])
 
   const activeCampaign = state.activeCampaign
   const anyLoading = Object.values(loading).some(Boolean)
@@ -176,7 +190,7 @@ export function StoreProvider({ children }) {
     loadedMap,
     error,
     refresh,
-    loadCard, loadProducts, loadBatches, loadSettings, loadUsers, loadAudit, loadReports, loadAdminRewards,
+    loadCard, loadProducts, loadBatches, loadSettings, loadUsers, loadAudit, loadReports, loadAdminRewards, loadAdminCards,
     activeCampaign,
     session: auth.user ? { role: auth.user.role, name: auth.user.name, username: auth.user.username, id: auth.user.id } : null,
     setSession: () => {},
@@ -293,9 +307,10 @@ export function StoreProvider({ children }) {
     markCelebrated: () => {},
     async voidReward(id, reason) { await apiClient.post(`/rewards/${id}/void`, { reason }); await Promise.all([loadAdminRewards(true), loadCard(true)]) },
     async reissueReward(id, reason) { await apiClient.post(`/rewards/${id}/reissue`, { reason }); await Promise.all([loadAdminRewards(true), loadCard(true)]) },
-    async suspendCard(cardId, status) { await apiClient.post(`/card/admin/${cardId}/suspend`, { status }); await loadCard(true) },
-    async transferFrozenStamps(cardId) { await apiClient.post(`/card/admin/${cardId}/transfer-frozen`); await loadCard(true) },
-    async grantGoodwill(cardId, count) { const res = await apiClient.post(`/card/admin/${cardId}/goodwill`, { count }); await loadCard(true); return res.added || 0 },
+    async suspendCard(cardId, status) { await apiClient.post(`/card/admin/${cardId}/suspend`, { status }); await loadAdminCards(true) },
+    async transferFrozenStamps(cardId) { await apiClient.post(`/card/admin/${cardId}/transfer-frozen`); await loadAdminCards(true) },
+    async freezeCardStamps(cardId) { const res = await apiClient.post(`/card/admin/${cardId}/freeze-stamps`); await loadAdminCards(true); return res.frozen || 0 },
+    async grantGoodwill(cardId, count) { const res = await apiClient.post(`/card/admin/${cardId}/goodwill`, { count }); await loadAdminCards(true); return res.added || 0 },
     addAudit: () => {},
     startCampaign: () => {},
     endCampaign: () => {},

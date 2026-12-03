@@ -84,74 +84,207 @@ export function RewardsPage() {
 
 export function CardsPage() {
   const store = useStore()
-  useEffect(() => { store.loadProducts() }, [store.loadProducts])
+  useEffect(() => { store.loadAdminCards(); store.loadProducts(); store.loadBatches() }, [store.loadAdminCards, store.loadProducts, store.loadBatches])
+  useEffect(() => {
+    const refreshOnFocus = () => store.loadAdminCards(true)
+    window.addEventListener('focus', refreshOnFocus)
+    return () => window.removeEventListener('focus', refreshOnFocus)
+  }, [store.loadAdminCards])
+
   const [query, setQuery] = useState('')
-  const [goodwillOpen, setGoodwillOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState('')
+  const [actionModal, setActionModal] = useState(null)
   const [goodwillCount, setGoodwillCount] = useState(3)
   const [toast, setToast] = useState(null)
-  const card = store.card
-  const visible = !query || card.id.includes(query) || card.rewards.some((reward) => reward.shortCode.includes(query.toUpperCase()))
-  const timeline = [...card.stamps].reverse().slice(0, 12)
+
+  const activeBatch = (store.batches || []).find((batch) => batch.status === 'active')
+  const campaign = store.activeCampaign || (activeBatch ? { requiredStamps: activeBatch.requiredStamps, name: activeBatch.name } : null)
+  const rewardName = store.products.find((product) => product.id === activeBatch?.rewardProductId)?.name
+
+  const needle = query.trim().toLowerCase()
+  const rows = (store.adminCards || [])
+    .filter((entry) => {
+      if (!needle) return true
+      const id = String(entry.card?.id || '').toLowerCase()
+      return id.includes(needle)
+        || (entry.stamps || []).some((stamp) => String(stamp.code || '').toLowerCase().includes(needle))
+        || (entry.rewards || []).some((reward) => String(reward.shortCode || '').toLowerCase().includes(needle))
+    })
+    .map((entry) => {
+      const stamps = entry.stamps || []
+      return {
+        id: entry.card.id,
+        entry,
+        active: stamps.filter((stamp) => stamp.status === 'active').length,
+        pending: stamps.filter((stamp) => stamp.status === 'pending').length,
+        frozen: stamps.filter((stamp) => stamp.status === 'frozen').length,
+      }
+    })
+
+  const selectedRow = rows.find((row) => row.id === selectedId) || rows[0] || null
+  const selected = selectedRow?.entry || null
+  const card = selected?.card || null
+  const stamps = selected?.stamps || []
+  const timeline = [...stamps].reverse().slice(0, 12)
+
+  const showDetails = (row) => {
+    setSelectedId(row.id)
+    requestAnimationFrame(() => document.getElementById('admin-card-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  const runAction = async (action, success, tone = 'success') => {
+    try {
+      const message = await action()
+      setToast({ message: typeof message === 'string' ? message : success, tone })
+    } catch (error) {
+      setToast({ message: error.message || 'تعذر تنفيذ الإجراء', tone: 'danger' })
+    }
+  }
+
+  const confirmAction = async () => {
+    if (!actionModal) return
+    const { type, row } = actionModal
+    setActionModal(null)
+    if (type === 'freeze') {
+      await runAction(async () => {
+        const frozen = await store.freezeCardStamps(row.id)
+        return `اتجمّد ${frozen} ختم نشط`
+      }, '', 'info')
+    } else {
+      await runAction(async () => {
+        const added = await store.grantGoodwill(row.id, goodwillCount)
+        return `اتضافت ${added} أختام`
+      })
+    }
+  }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-3">
-      <div className="space-y-5 lg:col-span-2">
-        <Toast message={toast?.message} tone={toast?.tone} onDone={() => setToast(null)} />
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="code text-lg font-bold text-burgundy-500">{card.id}</p>
-              <p className="text-xs text-brown-500">كارت مجهول · {card.completedCycles} دورات مكتملة</p>
-            </div>
-            <StatusPill status={card.status === 'active' ? 'active' : 'void'}>{card.status === 'active' ? 'نشط' : 'موقوف'}</StatusPill>
+    <div className="space-y-5">
+      <Toast message={toast?.message} tone={toast?.tone} onDone={() => setToast(null)} />
+
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold">كروت العملاء</h2>
+            <p className="mt-1 text-xs text-brown-500">كل كارت عنده ختم واحد على الأقل. أول ختم لأي عميل بيظهر هنا.</p>
           </div>
-        </Card>
-        {visible ? (
-          <>
-            <div className="mx-auto max-w-md"><StampCard stamps={card.stamps} campaign={store.activeCampaign} /></div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="بحث بالكارت أو كود جايزة أو QR" />
+            <Button variant="secondary" iconLeft={ArrowsClockwise} onClick={() => store.loadAdminCards(true)}>تحديث</Button>
+          </div>
+        </div>
+        <div className="mt-4">
+          <Table
+            columns={[
+              { key: 'card', label: 'الكارت', render: (row) => <span className="code font-bold text-burgundy-500">{row.id}</span> },
+              { key: 'status', label: 'الحالة', render: (row) => <StatusPill status={row.entry.card.status === 'active' ? 'active' : 'void'}>{row.entry.card.status === 'active' ? 'نشط' : 'موقوف'}</StatusPill> },
+              {
+                key: 'stamps',
+                label: 'الأختام',
+                render: (row) => (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                    <span className="text-success">نشط {row.active}</span>
+                    <span className="text-warning">معلّق {row.pending}</span>
+                    <span className="text-brown-500">مجمّد {row.frozen}</span>
+                  </div>
+                ),
+              },
+              { key: 'cycles', label: 'الدورات', render: (row) => <span className="num">{row.entry.card.completedCycles}</span> },
+              {
+                key: 'actions',
+                label: 'إجراءات',
+                render: (row) => (
+                  <div className="flex flex-wrap gap-1">
+                    <Button variant="ghost" size="sm" iconLeft={UserCircle} onClick={() => showDetails(row)}>تفاصيل</Button>
+                    <Button variant="secondary" size="sm" iconLeft={Snowflake} disabled={!row.active} onClick={() => { setSelectedId(row.id); setActionModal({ type: 'freeze', row }) }}>تجميد</Button>
+                    <Button variant="secondary" size="sm" iconLeft={Plus} disabled={Boolean(row.entry.card.goodwillStampsGranted)} onClick={() => { setSelectedId(row.id); setActionModal({ type: 'goodwill', row }) }}>تعويض</Button>
+                  </div>
+                ),
+              },
+            ]}
+            rows={rows}
+            empty="لا توجد كروت بها أختام بعد."
+          />
+        </div>
+      </Card>
+
+      {selected ? (
+        <div id="admin-card-details" className="grid gap-5 lg:grid-cols-3">
+          <div className="space-y-5 lg:col-span-2">
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="code text-lg font-bold text-burgundy-500">{card.id}</p>
+                  <p className="text-xs text-brown-500">كارت مجهول · {card.completedCycles} دورات مكتملة</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <StatusPill status={card.status === 'active' ? 'active' : 'void'}>{card.status === 'active' ? 'نشط' : 'موقوف'}</StatusPill>
+                  <Button variant="ghost" size="sm" iconLeft={ArrowsClockwise} onClick={() => store.loadAdminCards(true)}>تحديث</Button>
+                </div>
+              </div>
+            </Card>
+            <div className="mx-auto max-w-md">
+              <StampCard stamps={stamps} campaign={campaign} rewardName={rewardName || 'كابتشينو'} />
+            </div>
             <Card>
               <h2 className="mb-4 font-display text-xl font-bold">Timeline الأحداث</h2>
               <div className="space-y-2">
-                {timeline.map((stamp) => (
+                {timeline.length ? timeline.map((stamp) => (
                   <div key={stamp.id} className="flex items-center justify-between rounded-md bg-cream-50 px-4 py-3 text-sm">
-                    <span className="flex items-center gap-2"><span className={`size-2 rounded-full ${stamp.status === 'active' ? 'bg-success' : stamp.status === 'pending' ? 'bg-warning' : 'bg-brown-500'}`} />{stamp.status === 'active' ? 'ختم مفعّل' : stamp.status === 'pending' ? 'ختم معلّق' : stamp.status === 'frozen' ? 'ختم مجمّد' : 'ختم مستهلك'}</span>
+                    <span className="flex items-center gap-2">
+                      <span className={`size-2 rounded-full ${stamp.status === 'active' ? 'bg-success' : stamp.status === 'pending' ? 'bg-warning' : 'bg-brown-500'}`} />
+                      {stamp.status === 'active' ? 'ختم مفعّل' : stamp.status === 'pending' ? 'ختم معلّق' : stamp.status === 'frozen' ? 'ختم مجمّد' : stamp.status === 'void' ? 'ختم ملغي' : 'ختم مستهلك'}
+                    </span>
                     <span className="num text-xs text-brown-500">{formatDate(stamp.day)}</span>
                   </div>
-                ))}
+                )) : <Notice tone="info">لا توجد أحداث لهذا الكارت.</Notice>}
               </div>
             </Card>
+          </div>
+
+          <div className="space-y-5">
+            <Card>
+              <h2 className="mb-4 font-display text-xl font-bold">إجراءات الكارت المحدد</h2>
+              <div className="mb-4 grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-md bg-success/10 px-2 py-3"><p className="num text-lg font-bold text-success">{selectedRow.active}</p><p className="text-brown-500">نشط</p></div>
+                <div className="rounded-md bg-warning/10 px-2 py-3"><p className="num text-lg font-bold text-warning">{selectedRow.pending}</p><p className="text-brown-500">معلّق</p></div>
+                <div className="rounded-md bg-brown-500/10 px-2 py-3"><p className="num text-lg font-bold text-brown-700">{selectedRow.frozen}</p><p className="text-brown-500">مجمّد</p></div>
+              </div>
+              <div className="space-y-2">
+                <Button full variant={card.status === 'active' ? 'danger' : 'primary'} onClick={() => runAction(async () => { await store.suspendCard(card.id, card.status === 'active' ? 'suspended' : 'active'); return 'اتحدّثت حالة الكارت' }, '', 'info')}>
+                  {card.status === 'active' ? 'إيقاف الكارت' : 'تفعيل الكارت'}
+                </Button>
+                <Button full variant="secondary" iconLeft={Snowflake} disabled={!selectedRow.active} onClick={() => setActionModal({ type: 'freeze', row: selectedRow })}>تجميد الأختام النشطة</Button>
+                <Button full variant="secondary" iconLeft={ArrowsClockwise} disabled={!selectedRow.frozen} onClick={() => runAction(async () => { await store.transferFrozenStamps(card.id); return 'اتنقلت الأختام المجمّدة' })}>نقل الأختام المجمّدة</Button>
+                <Button full variant="secondary" iconLeft={Plus} disabled={Boolean(card.goodwillStampsGranted)} onClick={() => setActionModal({ type: 'goodwill', row: selectedRow })}>اختام تعويض</Button>
+                {card.goodwillStampsGranted ? <p className="text-xs text-brown-500">استُخدمت مرة واحدة لهذا الكارت.</p> : null}
+              </div>
+            </Card>
+          </div>
+        </div>
+      ) : (
+        <Notice tone="info" icon={MagnifyingGlass}>مفيش كروت مطابقة للبحث.</Notice>
+      )}
+
+      <Modal open={Boolean(actionModal)} onClose={() => setActionModal(null)} title={actionModal?.type === 'freeze' ? 'تجميد الأختام النشطة' : 'اختام تعويض'}>
+        {actionModal?.type === 'freeze' ? (
+          <>
+            <p className="text-sm leading-7 text-brown-700">هيتم تجميد <bdi className="num font-bold">{actionModal.row.active}</bdi> ختم نشط في الكارت <bdi className="code font-bold">{actionModal.row.id}</bdi>. الأختام المعلّقة مش هتتأثر، وتقدر ترجعها من «نقل الأختام المجمّدة».</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setActionModal(null)}>إلغاء</Button>
+              <Button variant="danger" onClick={confirmAction}>تأكيد التجميد</Button>
+            </div>
           </>
         ) : (
-          <Notice tone="warning" icon={MagnifyingGlass}>مفيش كارت مطابق للبحث.</Notice>
+          <>
+            <Notice tone="warning">حد أقصى 3 أختام، مرة واحدة لكل كارت، ومع سبب مسجّل في سجل العمليات.</Notice>
+            <Field label="عدد الأختام" className="mt-4"><Select value={goodwillCount} onChange={(event) => setGoodwillCount(Number(event.target.value))}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></Select></Field>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setActionModal(null)}>إلغاء</Button>
+              <Button onClick={confirmAction}>تأكيد</Button>
+            </div>
+          </>
         )}
-      </div>
-
-      <div className="space-y-5">
-        <Card>
-          <Field label="بحث بالكارت أو كود جايزة أو QR">
-            <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="C-2041 أو K7QX42" />
-          </Field>
-        </Card>
-        <Card>
-          <h2 className="mb-4 font-display text-xl font-bold">إجراءات إدارية</h2>
-          <div className="space-y-2">
-            <Button full variant={card.status === 'active' ? 'danger' : 'primary'} onClick={async () => { await store.suspendCard(card.id, card.status === 'active' ? 'suspended' : 'active'); setToast({ message: 'اتحدّثت حالة الكارت', tone: 'info' }) }}>
-              {card.status === 'active' ? 'إيقاف الكارت' : 'تفعيل الكارت'}
-            </Button>
-            <Button full variant="secondary" iconLeft={Snowflake} onClick={async () => { await store.transferFrozenStamps(card.id); setToast({ message: 'اتنقلت الأختام المجمّدة', tone: 'success' }) }}>نقل الأختام المجمّدة</Button>
-            <Button full variant="secondary" iconLeft={Plus} disabled={card.goodwillStampsGranted} onClick={() => setGoodwillOpen(true)}>اختام تعويض</Button>
-            {card.goodwillStampsGranted ? <p className="text-xs text-brown-500">استُخدمت مرة واحدة لهذا الكارت.</p> : null}
-          </div>
-        </Card>
-      </div>
-
-      <Modal open={goodwillOpen} onClose={() => setGoodwillOpen(false)} title="اختام تعويض">
-        <Notice tone="warning">حد أقصى 3 أختام، مرة واحدة لكل كارت، ومع سبب مسجّل في سجل العمليات.</Notice>
-        <Field label="عدد الأختام" className="mt-4"><Select value={goodwillCount} onChange={(event) => setGoodwillCount(Number(event.target.value))}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></Select></Field>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setGoodwillOpen(false)}>إلغاء</Button>
-          <Button onClick={async () => { const added = await store.grantGoodwill(card.id, goodwillCount); setToast({ message: `اتضافت ${added} أختام`, tone: 'success' }); setGoodwillOpen(false) }}>تأكيد</Button>
-        </div>
       </Modal>
     </div>
   )

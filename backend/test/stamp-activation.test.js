@@ -541,6 +541,112 @@ describe('customer isolation', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Admin cards page: listing, search, freeze and restore
+// ---------------------------------------------------------------------------
+describe('admin cards page', () => {
+  it('lists only cards that have at least one stamp and shows a first scan immediately', async (t) => {
+    clock(t, DAY1_EVENING)
+    const stamped = await createCard()
+    const empty = await createCard()
+    const qr = await createQr()
+
+    const scanRes = await scan(stamped, qr.code)
+    assert.equal(scanRes.body.data.stampStatus, 'active')
+    const auth = await ownerBearer()
+    const res = await request('/api/card/admin/list', { headers: { authorization: auth } })
+
+    assert.equal(res.status, 200)
+    const ids = res.body.data.cards.map((entry) => entry.card.id)
+    assert.deepEqual(ids, [stamped._id.toString()])
+    assert.equal(ids.includes(empty._id.toString()), false)
+
+    const entry = res.body.data.cards[0]
+    assert.equal(entry.stamps.length, 1)
+    assert.equal(entry.stamps[0].status, 'active')
+    assert.equal(entry.stamps[0].code, qr.code)
+  })
+
+  it('returns every stamped card even beyond the old 50-card limit', async (t) => {
+    clock(t, DAY1_EVENING)
+    const cards = await Card.insertMany(
+      Array.from({ length: 55 }, (_, index) => ({ token: `card-bulk-${index}-${randomUUID()}` })),
+    )
+    await Stamp.insertMany(cards.map((card, index) => ({
+      cardId: card._id,
+      batchId: fixture.batch._id,
+      code: `BULK-${index}`,
+      day: '2026-12-03',
+      status: 'active',
+      scanAt: new Date('2026-12-03T10:00:00+02:00'),
+      activatedAt: new Date('2026-12-03T10:00:00+02:00'),
+    })))
+    const auth = await ownerBearer()
+
+    const res = await request('/api/card/admin/list', { headers: { authorization: auth } })
+
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.cards.length, 55)
+  })
+
+  it('searches stamped cards by card id, QR code and reward code', async (t) => {
+    clock(t, DAY1_EVENING)
+    const cardA = await createCard()
+    const cardB = await createCard()
+    const qrA = await createQr()
+    await scan(cardA, qrA.code)
+    await scan(cardB, (await createQr()).code)
+    await Reward.create({
+      cardId: cardB._id,
+      batchId: fixture.batch._id,
+      productId: fixture.rewardProduct._id,
+      shortCode: 'REWARD-QA-42',
+      status: 'active',
+      issuedAt: new Date(),
+      expiresAt: new Date(Date.now() + 86400000),
+    })
+    const auth = await ownerBearer()
+
+    for (const [query, expected] of [
+      [cardA._id.toString(), cardA._id.toString()],
+      [qrA.code, cardA._id.toString()],
+      ['REWARD-QA-42', cardB._id.toString()],
+    ]) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await request(`/api/card/admin/list?q=${encodeURIComponent(query)}`, { headers: { authorization: auth } })
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(res.status, 200)
+      assert.deepEqual(res.body.data.cards.map((entry) => entry.card.id), [expected])
+    }
+  })
+
+  it('freezes active stamps only and restores them via transfer-frozen', async (t) => {
+    clock(t, DAY1_EVENING)
+    const card = await createCard()
+    const other = await createCard()
+    const active = await addStamp(card, { day: '2026-12-03', status: 'active' })
+    const pending = await addStamp(card, { day: '2026-12-03', status: 'pending', scanAt: new Date('2026-12-03T11:00:00+02:00') })
+    const consumed = await addStamp(card, { day: '2026-12-03', status: 'consumed', scanAt: new Date('2026-12-03T12:00:00+02:00') })
+    const otherActive = await addStamp(other, { day: '2026-12-03', status: 'active' })
+    const auth = await ownerBearer()
+
+    const freeze = await request(`/api/card/admin/${card._id}/freeze-stamps`, { method: 'POST', headers: { authorization: auth } })
+
+    assert.equal(freeze.status, 200)
+    assert.equal(freeze.body.data.frozen, 1)
+    assert.equal((await Stamp.findById(active._id).lean()).status, 'frozen')
+    assert.equal((await Stamp.findById(pending._id).lean()).status, 'pending')
+    assert.equal((await Stamp.findById(consumed._id).lean()).status, 'consumed')
+    assert.equal((await Stamp.findById(otherActive._id).lean()).status, 'active')
+
+    const transfer = await request(`/api/card/admin/${card._id}/transfer-frozen`, { method: 'POST', headers: { authorization: auth } })
+
+    assert.equal(transfer.status, 200)
+    assert.equal(transfer.body.data.moved, 1)
+    assert.equal((await Stamp.findById(active._id).lean()).status, 'active')
+  })
+})
+
+// ---------------------------------------------------------------------------
 // Concurrency, duplicate requests and idempotency under parallel execution
 // ---------------------------------------------------------------------------
 describe('concurrency and duplicate protection', () => {
