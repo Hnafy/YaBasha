@@ -8,7 +8,7 @@ import { Reward } from '../../models/Reward.js'
 import { Setting } from '../../models/Setting.js'
 import { getOrCreateCard, ensureDevice, createShortRewardCode } from '../../utils/cardToken.js'
 import { logAudit } from '../../utils/audit.js'
-import { dayKey } from '../../utils/time.js'
+import { dayKey, pendingStampActivationFilter } from '../../utils/time.js'
 
 const scanSchema = z.object({
   code: z.string().min(1),
@@ -83,15 +83,31 @@ export const scanCode = asyncHandler(async (req, res) => {
 
   const settings = await getSettings()
   const today = dayKey()
-  const activeOrPendingToday = await Stamp.findOne({ cardId: card._id, day: today, status: { $in: ['active', 'pending'] } })
 
-  // Stamps are created pending and activated after 12:00 AM Cairo by scheduler/read paths.
-  let stampStatus = 'pending'
-  const pendingCount = await Stamp.countDocuments({ cardId: card._id, status: 'pending' })
-  if (activeOrPendingToday || pendingCount >= settings.maxPendingStamps) {
-    if (pendingCount >= settings.maxPendingStamps) {
-      return res.json({ success: true, data: { status: 'limit' } })
+  // Activate this card's pending stamps from previous days only.
+  // Every query is scoped by cardId so another customer's activity never affects this card.
+  const activationFilter = { cardId: card._id, ...pendingStampActivationFilter() }
+  const pendingToActivate = await Stamp.find(activationFilter).select('batchId').lean()
+  if (pendingToActivate.length) {
+    await Stamp.updateMany(activationFilter, { $set: { status: 'active', activatedAt: new Date() } })
+    const batchIds = [...new Set(pendingToActivate.map((s) => String(s.batchId || '')).filter(Boolean))]
+    for (const batchId of batchIds) {
+      // eslint-disable-next-line no-await-in-loop
+      const pendingBatch = await Batch.findById(batchId)
+      if (pendingBatch) {
+        // eslint-disable-next-line no-await-in-loop
+        await maybeIssueReward({ card, batch: pendingBatch })
+      }
     }
+  }
+
+  // First stamp of the day is active immediately; extra scans that same day stay pending until tomorrow.
+  // "Consumed" is included so a reward reset does not allow a second active stamp on the same day.
+  const alreadyStampedToday = await Stamp.exists({ cardId: card._id, day: today, status: { $in: ['active', 'pending', 'consumed'] } })
+  const stampStatus = alreadyStampedToday ? 'pending' : 'active'
+  const pendingCount = await Stamp.countDocuments({ cardId: card._id, status: 'pending' })
+  if (stampStatus === 'pending' && pendingCount >= settings.maxPendingStamps) {
+    return res.json({ success: true, data: { status: 'limit' } })
   }
 
   qr.status = 'used'
@@ -124,7 +140,7 @@ export const scanCode = asyncHandler(async (req, res) => {
     Stamp.countDocuments({ cardId: card._id, status: 'active' }),
     Stamp.countDocuments({ cardId: card._id, status: 'pending' }),
   ])
-  // The new stamp is pending until it activates, so include pending stamps in its number.
+  // Count both active and pending stamps so the new stamp gets the next number on the card.
   const stampNumber = activeCount + totalPendingCount
   res.json({
     success: true,

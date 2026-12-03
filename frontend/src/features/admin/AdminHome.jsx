@@ -2,7 +2,7 @@
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowUpRight, Bell, QrCode, Receipt, Warning } from '@phosphor-icons/react'
-import { Button, Card, Gauge, Notice, ProgressBar, SectionHeader, StatCard, StatusPill, Table } from '../../components/ui.jsx'
+import { Button, Card, EmptyState, Gauge, Notice, ProgressBar, SectionHeader, StatCard, StatusPill, Table } from '../../components/ui.jsx'
 import { useStore } from '../../lib/store.jsx'
 import { calculateBatchProfit, formatNumber, money, percent, statusLabel } from '../../lib/format.js'
 
@@ -49,20 +49,20 @@ export function AdminHome() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {stats.map((stat, index) => <StatCard key={stat.label} {...stat} index={index} />)}
       </div>
 
       <div className="grid gap-5 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <Card className="min-w-0 xl:col-span-2">
           <SectionHeader
             title="الأختام يوميًا"
             subtitle="آخر 14 يوم"
             action={<Button as={Link} to="/admin/reports" variant="secondary" size="sm">التقارير</Button>}
           />
-          <div className="h-64" dir="rtl">
+          <div className="h-56 w-full min-w-0 sm:h-64" dir="rtl">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dailyStamps} margin={{ top: 10, right: 8, left: 0, bottom: 0 }}>
+              <AreaChart data={dailyStamps} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="stampFill" x1="1" y1="0" x2="0" y2="0">
                     <stop offset="0%" stopColor="#651E2B" stopOpacity={0.35} />
@@ -70,8 +70,8 @@ export function AdminHome() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E9DACA" vertical={false} />
-                <XAxis dataKey="day" reversed tick={{ fill: '#806B62', fontSize: 11 }} tickFormatter={(value) => value.slice(5)} />
-                <YAxis tick={{ fill: '#806B62', fontSize: 11 }} />
+                <XAxis dataKey="day" reversed tick={{ fill: '#806B62', fontSize: 10 }} minTickGap={18} tickFormatter={(value) => value.slice(5)} />
+                <YAxis width={34} tick={{ fill: '#806B62', fontSize: 10 }} />
                 <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #E9DACA', direction: 'rtl' }} />
                 <Area type="monotone" dataKey="value" name="الأختام" stroke="#651E2B" strokeWidth={3} fill="url(#stampFill)" />
               </AreaChart>
@@ -79,16 +79,16 @@ export function AdminHome() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <SectionHeader title="دفعة QR مميزة" subtitle={spotlight?.name || 'لا توجد دفعات'} />
           {spotlight ? (
             <div className="space-y-4">
-              <div className="flex items-center justify-between rounded-md bg-burgundy-50 p-4">
+              <div className="flex items-center justify-between gap-2 rounded-md bg-burgundy-50 p-4">
                 <div className="min-w-0">
                   <p className="text-xs text-brown-500">المنتج المصدر</p>
                   <p className="truncate font-display text-xl font-bold text-burgundy-500">{sourceProduct?.name}</p>
                 </div>
-                <StatusPill status={spotlight.status}>{statusLabel(spotlight.status)}</StatusPill>
+                <StatusPill status={spotlight.status} className="shrink-0">{statusLabel(spotlight.status)}</StatusPill>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-md bg-cream-50 p-2 sm:p-3"><p className="num text-xl font-extrabold text-brown-900 sm:text-2xl">{spotlight.requiredStamps}</p><p className="text-[11px] text-brown-500">أختام</p></div>
@@ -103,26 +103,46 @@ export function AdminHome() {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <Card className="min-w-0 xl:col-span-2">
           <SectionHeader title="أحدث دفعات QR" subtitle="متابعة سريعة للحالة والاستخدام" action={<Button as={Link} to="/admin/batches" size="sm">إدارة الدفعات</Button>} />
-          <Table
-            columns={[
-              { key: 'name', label: 'الدفعة', render: (row) => <div><p className="font-bold text-brown-900">{row.name}</p><p className="code text-xs text-brown-500">{row.code}</p></div> },
-              { key: 'source', label: 'المنتج', render: (row) => store.products.find((p) => p.id === row.sourceProductId)?.name || '—' },
-              { key: 'used', label: 'الاستخدام', render: (row) => <div className="min-w-28"><div className="mb-1 flex justify-between text-xs"><span className="num">{row.used}</span><span className="num text-brown-500">{row.quantity}</span></div><ProgressBar value={row.used} max={row.quantity || 1} /></div> },
-              { key: 'status', label: 'الحالة', render: (row) => <StatusPill status={row.status}>{statusLabel(row.status)}</StatusPill> },
-            ]}
-            rows={batches.slice(0, 5)}
-          />
+          <div className="hidden md:block">
+            <Table
+              columns={[
+                { key: 'name', label: 'الدفعة', render: (row) => <div><p className="font-bold text-brown-900">{row.name}</p><p className="code text-xs text-brown-500">{row.code}</p></div> },
+                { key: 'source', label: 'المنتج', render: (row) => store.products.find((p) => p.id === row.sourceProductId)?.name || '—' },
+                { key: 'used', label: 'الاستخدام', render: (row) => <div className="min-w-28"><div className="mb-1 flex justify-between text-xs"><span className="num">{row.used}</span><span className="num text-brown-500">{row.quantity}</span></div><ProgressBar value={row.used} max={row.quantity || 1} /></div> },
+                { key: 'status', label: 'الحالة', render: (row) => <StatusPill status={row.status}>{statusLabel(row.status)}</StatusPill> },
+              ]}
+              rows={batches.slice(0, 5)}
+            />
+          </div>
+          <div className="space-y-3 md:hidden">
+            {batches.length ? batches.slice(0, 5).map((row) => (
+              <div key={row.id} className="rounded-md border border-cream-border-200 bg-cream-50 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-brown-900">{row.name}</p>
+                    <p className="code text-xs text-brown-500">{row.code}</p>
+                  </div>
+                  <StatusPill status={row.status} className="shrink-0">{statusLabel(row.status)}</StatusPill>
+                </div>
+                <p className="mt-1.5 truncate text-xs text-brown-500">{store.products.find((p) => p.id === row.sourceProductId)?.name || '—'}</p>
+                <div className="mt-2">
+                  <div className="mb-1 flex justify-between text-xs"><span className="num">{row.used}</span><span className="num text-brown-500">{row.quantity}</span></div>
+                  <ProgressBar value={row.used} max={row.quantity || 1} />
+                </div>
+              </div>
+            )) : <EmptyState title="لا توجد بيانات" />}
+          </div>
         </Card>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card>
             <SectionHeader title="أكتر المنتجات مسحًا" />
             <div className="space-y-4">
               {topProducts.map((product) => (
                 <div key={product.id}>
-                  <div className="mb-1.5 flex justify-between text-sm"><span className="font-semibold">{product.name}</span><span className="num text-xs text-brown-500">{product.actual}% فعلي</span></div>
+                  <div className="mb-1.5 flex justify-between gap-2 text-sm"><span className="min-w-0 truncate font-semibold">{product.name}</span><span className="num shrink-0 text-xs text-brown-500">{product.actual}% فعلي</span></div>
                   <div className="h-2.5 rounded-full bg-cream-50">
                     <div className="h-full rounded-full bg-gradient-to-l from-gold-500 to-gold-400" style={{ width: `${product.actual}%` }} />
                   </div>
@@ -163,9 +183,9 @@ export function AdminHome() {
           { to: '/admin/reports', icon: ArrowUpRight, label: 'تقارير الأداء', text: 'المتوقع مقابل الفعلي' },
         ].map((item) => (
           <Link key={item.label} to={item.to} className="flex items-center gap-3 rounded-lg border border-gold-400/40 bg-gold-50 p-4 text-sm">
-            <item.icon size={22} className="text-gold-700" />
-            <span className="flex-1"><span className="block font-bold text-brown-900">{item.label}</span><span className="text-xs text-brown-500">{item.text}</span></span>
-            <ArrowUpRight size={18} />
+            <item.icon size={22} className="shrink-0 text-gold-700" />
+            <span className="min-w-0 flex-1"><span className="block truncate font-bold text-brown-900">{item.label}</span><span className="text-xs text-brown-500">{item.text}</span></span>
+            <ArrowUpRight size={18} className="shrink-0" />
           </Link>
         ))}
       </div>

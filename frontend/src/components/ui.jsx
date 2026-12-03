@@ -144,7 +144,7 @@ export function StatCard({ label, value, note, tone = 'text-success', index = 0 
       className="card-surface flex flex-col gap-2 p-5"
     >
       <span className="text-sm text-brown-500">{label}</span>
-      <span className="num font-display text-4xl font-extrabold text-burgundy-500">{value}</span>
+      <span className="num font-display text-3xl font-extrabold leading-tight text-burgundy-500 sm:text-4xl">{value}</span>
       <span className={`text-xs font-semibold ${tone}`}>{note}</span>
     </motion.div>
   )

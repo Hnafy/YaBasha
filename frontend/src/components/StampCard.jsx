@@ -1,5 +1,4 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { relativeDay } from "../lib/format.js";
 
 export function FezIcon({ size = 26, className = "" }) {
   return (
@@ -184,7 +183,7 @@ export function StampCard({
                 className={`${slotSize} grid place-items-center rounded-full border-2 ${isPending ? "stamp-seal-pending border-gold-400/35 text-burgundy-900/50 shadow-none" : "stamp-seal border-gold-500 text-burgundy-950 shadow-stamp"}`}
                 aria-label={
                   isPending
-                    ? `ختم ${index + 1} معلّق، يتفعّل ${relativeDay(stamp.day)}`
+                    ? `ختم ${index + 1} معلّق، يتفعّل بكرة`
                     : `ختم ${index + 1} مفعّل`
                 }
               >
@@ -192,7 +191,7 @@ export function StampCard({
               </motion.div>
               {isPending ? (
                 <span className="whitespace-nowrap rounded-full bg-burgundy-950/45 px-2 py-0.5 text-[10px] font-semibold text-gold-hi/60">
-                  {relativeDay(stamp.day)}
+                  بكرة
                 </span>
               ) : null}
             </div>

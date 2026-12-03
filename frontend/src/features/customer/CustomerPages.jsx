@@ -337,11 +337,11 @@ export function ScanPage() {
 
   const activeCount = store.card.stamps.filter((stamp) => stamp.status === 'active').length
   const requiredStamps = store.activeCampaign?.requiredStamps || 10
-  const title = result.completed ? 'مبروك يا باشا!' : result.stampStatus === 'pending' ? 'اتسجل! هيتفعّل في يومه' : 'ختمك وصل يا باشا! ☕'
+  const title = result.completed ? 'مبروك يا باشا!' : result.stampStatus === 'pending' ? 'اتسجل! هيتفعّل بكرة' : 'ختمك وصل يا باشا! ☕'
   const subtitle = result.completed
     ? 'جايزتك جاهزة'
     : result.stampStatus === 'pending'
-      ? `بناخد ختم واحد في اليوم، فالكود ده اتحجز كختم رقم ${result.stampNumber || activeCount + 1} لـ ${relativeDay(result.day)}`
+      ? `ختم واحد بس في اليوم، فالكود ده اتحجز كختم رقم ${result.stampNumber || activeCount + 1} وهيتفعّل بكرة`
       : `ضفنا لك الختم رقم ${result.stampNumber || activeCount}`
   const stamping = phase === 'stamping'
 
@@ -448,7 +448,7 @@ export function CardPage() {
           <div className="flex flex-wrap gap-2">
             {pendingStamps.map((stamp) => (
               <span key={stamp.id} className="inline-flex items-center gap-2 rounded-full bg-warning-bg px-3 py-2 text-xs font-semibold text-warning">
-                <Clock size={15} /> يتفعّل {relativeDay(stamp.day)}
+                <Clock size={15} /> يتفعّل بكرة
               </span>
             ))}
           </div>
