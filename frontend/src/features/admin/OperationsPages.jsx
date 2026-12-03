@@ -327,7 +327,7 @@ export function SettingsPage() {
             <Field label="أخضر حتى %"><Input type="number" min={0} max={100} value={form.greenLimit} onChange={(event) => setForm({ ...form, greenLimit: Number(event.target.value) })} dir="ltr" /></Field>
             <Field label="أصفر حتى %"><Input type="number" min={0} max={100} value={form.yellowLimit} onChange={(event) => setForm({ ...form, yellowLimit: Number(event.target.value) })} dir="ltr" /></Field>
           </div>
-          <div className="rounded-md bg-cream-50 p-4 text-sm text-brown-500">بداية يوم العمل: 5:00 ص بتوقيت القاهرة.</div>
+          <div className="rounded-md bg-cream-50 p-4 text-sm text-brown-500">بداية يوم العمل: 12:00 ص بتوقيت القاهرة.</div>
           <Button onClick={async () => {
             await store.updateSettings(form)
             setToast({ message: 'اتحفظت الإعدادات', tone: 'success' })

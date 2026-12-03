@@ -17,9 +17,8 @@ function cairoParts(date = new Date()) {
 }
 
 export function dayKey(date = new Date()) {
-  const { year, month, day: rawDay, hour } = cairoParts(date)
-  let day = rawDay
-  if (hour < 5) day -= 1
+  const { year, month, day } = cairoParts(date)
+  // The loyalty day is the Cairo calendar day, so pending stamps roll over at midnight.
   const anchor = new Date(Date.UTC(year, month - 1, day))
   return anchor.toISOString().slice(0, 10)
 }
@@ -39,6 +38,8 @@ export function cairoCalendarDayStartUtc(date = new Date()) {
 }
 
 export function pendingStampActivationFilter(date = new Date()) {
-  // Activate pending stamps after 12:00 AM Cairo (start of current Cairo calendar day).
-  return { status: 'pending', scanAt: { $lt: cairoCalendarDayStartUtc(date) } }
+  // A stamp is eligible once the Cairo calendar day it belongs to has ended.
+  // Using the stored `day` key (instead of scanAt) keeps the rule exact and
+  // independent of DST / server timezone differences.
+  return { status: 'pending', day: { $lt: dayKey(date) } }
 }

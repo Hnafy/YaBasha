@@ -30,10 +30,7 @@ function cairoParts(date = new Date()) {
     hourCycle: 'h23',
   }).formatToParts(date)
   const get = (type) => parts.find((part) => part.type === type)?.value
-  let day = Number(get('day'))
-  if (Number(get('hour')) < 5) {
-    day -= 1
-  }
+  const day = Number(get('day'))
   const anchor = new Date(Date.UTC(Number(get('year')), Number(get('month')) - 1, day))
   return anchor.toISOString().slice(0, 10)
 }

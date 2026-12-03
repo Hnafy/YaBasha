@@ -8,8 +8,7 @@ import { Product } from '../../models/Product.js'
 import { Batch } from '../../models/Batch.js'
 import { getOrCreateCard, ensureDevice, createRecoveryCode, createTransferCode, hashRecoveryCode, compareRecoveryCode, setCardCookie } from '../../utils/cardToken.js'
 import { logAudit } from '../../utils/audit.js'
-import { pendingStampActivationFilter } from '../../utils/time.js'
-import { maybeIssueReward } from '../scan/scan.controller.js'
+import { activateCardPendingStamps } from '../scan/scan.controller.js'
 
 function cleanRecovery(code) {
   return String(code || '').replace(/[^0-9A-Z]/gi, '').toUpperCase()
@@ -24,20 +23,7 @@ export const getCard = asyncHandler(async (req, res) => {
   const deviceId = req.header('x-device-id') || null
   const nextDeviceId = ensureDevice(card, deviceId, req.header('x-device-label') || 'جهاز العميل')
 
-  const activationFilter = { cardId: card._id, ...pendingStampActivationFilter() }
-  const pendingToActivate = await Stamp.find(activationFilter).select('batchId').lean()
-  if (pendingToActivate.length) {
-    await Stamp.updateMany(activationFilter, { $set: { status: 'active', activatedAt: new Date() } })
-    const batchIds = [...new Set(pendingToActivate.map((s) => String(s.batchId || '')).filter(Boolean))]
-    for (const batchId of batchIds) {
-      // eslint-disable-next-line no-await-in-loop
-      const batch = await Batch.findById(batchId)
-      if (batch) {
-        // eslint-disable-next-line no-await-in-loop
-        await maybeIssueReward({ card, batch })
-      }
-    }
-  }
+  await activateCardPendingStamps(card)
   await expireRewards(card._id)
   await card.save()
 

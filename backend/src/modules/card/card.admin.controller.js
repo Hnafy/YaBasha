@@ -5,20 +5,23 @@ import { Card } from '../../models/Card.js'
 import { Stamp } from '../../models/Stamp.js'
 import { Reward } from '../../models/Reward.js'
 import { logAudit } from '../../utils/audit.js'
-import { dayKey, pendingStampActivationFilter } from '../../utils/time.js'
+import { dayKey } from '../../utils/time.js'
+import { activateCardPendingStamps } from '../scan/scan.controller.js'
 
 async function expireRewards(cardId) {
   await Reward.updateMany({ cardId, status: 'active', expiresAt: { $lte: new Date() } }, { $set: { status: 'expired' } })
 }
 
 export const adminListCards = asyncHandler(async (req, res) => {
-  await Stamp.updateMany(pendingStampActivationFilter(), { $set: { status: 'active', activatedAt: new Date() } })
   const q = String(req.query.q || '').trim()
   let cards = await Card.find().sort({ updatedAt: -1 }).limit(50)
   if (q) {
     cards = cards.filter((c) => c._id.toString().includes(q))
   }
   const data = await Promise.all(cards.map(async (card) => {
+    // Activation is scoped to this card and rewards are issued here too, so an
+    // admin view behaves like a customer read instead of a global mutation.
+    await activateCardPendingStamps(card)
     await expireRewards(card._id)
     const [stamps, rewards] = await Promise.all([
       Stamp.find({ cardId: card._id }).sort({ scanAt: -1 }).limit(100),
@@ -36,7 +39,7 @@ export const adminListCards = asyncHandler(async (req, res) => {
 export const adminGetCard = asyncHandler(async (req, res) => {
   const card = await Card.findById(req.params.id)
   if (!card) throw new ApiError(404, 'الكارت غير موجود')
-  await Stamp.updateMany({ cardId: card._id, ...pendingStampActivationFilter() }, { $set: { status: 'active', activatedAt: new Date() } })
+  await activateCardPendingStamps(card)
   await expireRewards(card._id)
   const [stamps, rewards] = await Promise.all([
     Stamp.find({ cardId: card._id }).sort({ scanAt: -1 }).limit(200),
@@ -81,6 +84,7 @@ export const grantGoodwill = asyncHandler(async (req, res) => {
   }))
   await Stamp.insertMany(stamps)
   card.goodwillStampsGranted = count
+  card.lastActiveDay = today
   await card.save()
   await logAudit({ user: req.user?.name, action: 'اختام تعويض', target: card._id.toString(), meta: `${count} stamps` })
   res.json({ success: true, data: { added: count } })

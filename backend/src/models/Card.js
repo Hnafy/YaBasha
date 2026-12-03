@@ -26,6 +26,8 @@ const cardSchema = new mongoose.Schema(
     newDeviceBanner: { type: Boolean, default: false },
     devices: { type: [deviceSchema], default: [] },
     mergedInto: { type: mongoose.Schema.Types.ObjectId, ref: 'Card', default: null },
+    // Cairo day key for which this card has already been granted its one active stamp.
+    lastActiveDay: { type: String, default: null },
   },
   { timestamps: true },
 )
