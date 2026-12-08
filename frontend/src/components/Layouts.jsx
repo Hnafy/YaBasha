@@ -44,12 +44,14 @@ export function CustomerShell({ children, title, action, showNav = true, classNa
     <div className={`mx-auto min-h-dvh w-full max-w-[480px] bg-cream-50 shadow-[0_0_60px_rgba(45,28,25,.08)] sm:max-w-[640px] ${className}`}>
       <div className={`px-5 pt-6 ${showNav ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8'}`}>
         <header className="mb-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <Link to="/">
+          <div className="flex items-center gap-2.5 cursor-pointer">
             <div className="grid size-11 place-items-center rounded-md bg-burgundy-950 shadow-md">
               <Logo className="size-8" />
             </div>
             <span className="font-display text-2xl font-extrabold text-burgundy-500">يا باشا</span>
           </div>
+          </Link>
           {action}
         </header>
         {title ? <h1 className="mb-5 font-display text-3xl font-extrabold text-brown-900">{title}</h1> : null}
