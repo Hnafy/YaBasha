@@ -6,7 +6,7 @@ import { Stamp } from '../../models/Stamp.js'
 import { Reward } from '../../models/Reward.js'
 import { logAudit } from '../../utils/audit.js'
 import { dayKey } from '../../utils/time.js'
-import { activateCardPendingStamps } from '../scan/scan.controller.js'
+import { activateCardPendingStamps, maybeIssueReward } from '../scan/scan.controller.js'
 
 async function expireRewards(cardId) {
   await Reward.updateMany({ cardId, status: 'active', expiresAt: { $lte: new Date() } }, { $set: { status: 'expired' } })
@@ -104,6 +104,7 @@ export const grantGoodwill = asyncHandler(async (req, res) => {
   card.goodwillStampsGranted = count
   card.lastActiveDay = today
   await card.save()
+  await maybeIssueReward({ card })
   await logAudit({ user: req.user?.name, action: 'اختام تعويض', target: card._id.toString(), meta: `${count} stamps` })
   res.json({ success: true, data: { added: count } })
 })
@@ -126,6 +127,9 @@ export const transferFrozen = asyncHandler(async (req, res) => {
   const card = await Card.findById(req.params.id)
   if (!card) throw new ApiError(404, 'الكارت غير موجود')
   const result = await Stamp.updateMany({ cardId: card._id, status: 'frozen' }, { $set: { status: 'active', activatedAt: new Date() } })
+  if ((result.modifiedCount || 0) > 0) {
+    await maybeIssueReward({ card })
+  }
   await logAudit({ user: req.user?.name, action: 'نقل أختام مجمدة', target: card._id.toString(), meta: `${result.modifiedCount || 0}` })
   res.json({ success: true, data: { moved: result.modifiedCount || 0 } })
 })

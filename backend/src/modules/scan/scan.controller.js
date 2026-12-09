@@ -37,12 +37,15 @@ function addDays(date, days) {
   return d
 }
 
-export async function maybeIssueReward({ card, batch }) {
-  const activeCount = await Stamp.countDocuments({ cardId: card._id, status: 'active' })
-  if (activeCount < batch.requiredStamps) return null
+export async function maybeIssueReward({ card, batch = null }) {
+  const targetBatch = batch || (await Batch.findOne({ status: 'active' }).sort({ createdAt: -1 }))
+  if (!targetBatch) return null
 
-  const toConsume = await Stamp.find({ cardId: card._id, status: 'active' }).sort({ activatedAt: 1, scanAt: 1, _id: 1 }).limit(batch.requiredStamps)
-  if (toConsume.length < batch.requiredStamps) return null
+  const activeCount = await Stamp.countDocuments({ cardId: card._id, status: 'active' })
+  if (activeCount < targetBatch.requiredStamps) return null
+
+  const toConsume = await Stamp.find({ cardId: card._id, status: 'active' }).sort({ activatedAt: 1, scanAt: 1, _id: 1 }).limit(targetBatch.requiredStamps)
+  if (toConsume.length < targetBatch.requiredStamps) return null
 
   const consumed = await Stamp.updateMany(
     { _id: { $in: toConsume.map((s) => s._id) }, status: 'active' },
@@ -61,8 +64,8 @@ export async function maybeIssueReward({ card, batch }) {
 
   const reward = await Reward.create({
     cardId: card._id,
-    batchId: batch._id,
-    productId: batch.rewardProductId,
+    batchId: targetBatch._id,
+    productId: targetBatch.rewardProductId,
     shortCode,
     status: 'active',
     issuedAt: new Date(),

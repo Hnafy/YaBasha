@@ -32,7 +32,7 @@ export function RewardTicket({ reward, product, compact = false, onOpen, onCopy,
     >
       <div className="relative flex items-start justify-between gap-3">
         <div>
-          <p className="font-display text-3xl font-extrabold text-gold-hi sm:text-4xl">{product?.name || 'جايزة'}</p>
+          <p className="font-display text-3xl font-extrabold text-gold-hi sm:text-4xl">{product?.name || reward.productName || 'جايزة'}</p>
           <p className="mt-1 text-sm text-cream-50/75">ببلاش · مكافأة الأختام</p>
         </div>
         {status === 'active' ? (
@@ -47,10 +47,10 @@ export function RewardTicket({ reward, product, compact = false, onOpen, onCopy,
         )}
       </div>
 
-      {!compact ? (
-        <div className="relative mx-auto mt-5 grid size-56 place-items-center rounded-lg bg-paper shadow-lg ring-4 ring-gold-400/70 sm:size-60">
-          <QRCodeSVG value={`${origin}/r/${code}`} size={compact ? 120 : 196} level="M" marginSize={0} fgColor="#2B0A11" bgColor="#FFFBF4" aria-label={`رمز QR للجايزة ${code}`} />
-          <span className="absolute grid size-11 place-items-center rounded-xl bg-burgundy-950 text-gold-hi shadow-md"><FezIcon size={26} /></span>
+      {status === 'active' || !compact ? (
+        <div className={`relative mx-auto mt-5 grid place-items-center rounded-lg bg-paper shadow-lg ring-4 ring-gold-400/70 ${compact ? 'size-40' : 'size-56 sm:size-60'}`}>
+          <QRCodeSVG value={`${origin}/r/${code}`} size={compact ? 136 : 196} level="M" marginSize={0} fgColor="#2B0A11" bgColor="#FFFBF4" aria-label={`رمز QR للجايزة ${code}`} />
+          <span className={`absolute grid place-items-center rounded-xl bg-burgundy-950 text-gold-hi shadow-md ${compact ? 'size-8' : 'size-11'}`}><FezIcon size={compact ? 20 : 26} /></span>
         </div>
       ) : null}
 

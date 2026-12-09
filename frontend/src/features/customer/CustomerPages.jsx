@@ -397,6 +397,7 @@ export function ScanPage() {
   storeRef.current = store
   const [result, setResult] = useState(null)
   const [phase, setPhase] = useState('loading') // loading | stamping | done
+  const [toast, setToast] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -486,8 +487,16 @@ export function ScanPage() {
 
   const activeCount = store.card.stamps.filter((stamp) => stamp.status === 'active').length
   const requiredStamps = store.activeCampaign?.requiredStamps || 10
-  const title = result.completed ? 'مبروك يا باشا!' : result.stampStatus === 'pending' ? 'اتسجل! هيتفعّل بكرة' : 'ختمك وصل يا باشا! ☕'
-  const subtitle = result.completed
+  const isCompleted = Boolean(result.completed || result.reward)
+  const issuedReward = result.reward
+    ? (store.card.rewards.find((r) => r.id === result.reward.id) || result.reward)
+    : null
+  const issuedProduct =
+    store.products.find((p) => p.id === issuedReward?.productId) ||
+    (issuedReward?.productName ? { name: issuedReward.productName } : store.activeCampaign?.rewardName ? { name: store.activeCampaign.rewardName } : undefined)
+  const filledDots = isCompleted ? requiredStamps : activeCount
+  const title = isCompleted ? 'مبروك يا باشا!' : result.stampStatus === 'pending' ? 'اتسجل! هيتفعّل بكرة' : 'ختمك وصل يا باشا! ☕'
+  const subtitle = isCompleted
     ? 'جايزتك جاهزة'
     : result.stampStatus === 'pending'
       ? `ختم واحد بس في اليوم، فالكود ده اتحجز كختم رقم ${result.stampNumber || activeCount + 1} وهيتفعّل بكرة`
@@ -496,6 +505,7 @@ export function ScanPage() {
 
   return (
     <CustomerShell showNav={false}>
+      <Toast message={toast?.message} tone={toast?.tone} onDone={() => setToast(null)} />
       <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-[28px] bg-[radial-gradient(90%_50%_at_50%_34%,#FFE9C2_0%,#FFF6E9_70%)] px-5 py-10 text-center">
         <div className="relative mx-auto grid size-40 place-items-center">
           <motion.span initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: [1, 1.08, 1], opacity: 1 }} transition={{ duration: 0.8 }} className="absolute inset-0 rounded-full border-2 border-gold-400" />
@@ -511,10 +521,14 @@ export function ScanPage() {
         </div>
         <motion.h1 initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }} className="mt-8 font-display text-4xl font-extrabold text-burgundy-500">{title}</motion.h1>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }} className="mt-3 text-lg font-semibold text-gold-700">{subtitle}</motion.p>
-        <p className="mt-2 text-sm text-brown-500">{Math.max(0, requiredStamps - activeCount)} اختم فاضلين على الجايزة</p>
+        <p className="mt-2 text-sm text-brown-500">
+          {isCompleted
+            ? 'كملت الأختام المطلوبة! ورّي الكود أو الـ QR ده للكاشير عشان تستلم جايزتك'
+            : `${Math.max(0, requiredStamps - activeCount)} اختم فاضلين على الجايزة`}
+        </p>
         <div className="mt-6 flex justify-center gap-2" dir="ltr">
           {Array.from({ length: requiredStamps }, (_, index) => (
-            <span key={index} className={`size-3 rounded-full transition-all duration-500 ${index < activeCount ? 'bg-gold-400 shadow-sm' : 'bg-cream-border-300'}`} />
+            <span key={index} className={`size-3 rounded-full transition-all duration-500 ${index < filledDots ? 'bg-gold-400 shadow-sm' : 'bg-cream-border-300'}`} />
           ))}
         </div>
       </motion.div>
@@ -524,7 +538,15 @@ export function ScanPage() {
         transition={stamping ? { duration: 0.45, delay: 0.15 } : { duration: 0.35, delay: 0.1 }}
         className="mt-4"
       >
-        <StampCard stamps={store.card.stamps} campaign={store.activeCampaign} compact />
+        {isCompleted && issuedReward ? (
+          <RewardTicket
+            reward={issuedReward}
+            product={issuedProduct}
+            onCopy={(message) => setToast({ message, tone: 'success' })}
+          />
+        ) : (
+          <StampCard stamps={store.card.stamps} campaign={store.activeCampaign} compact />
+        )}
       </motion.div>
       <Button as={Link} to="/card" full className="mt-5">شوف كارتي</Button>
       {!store.card.savedMethod ? (
@@ -582,7 +604,13 @@ export function CardPage() {
           <div className="scrollbar-none -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
             {activeRewards.map((reward) => (
               <div key={reward.id} className="w-[280px] shrink-0">
-                <RewardTicket reward={reward} product={store.products.find((product) => product.id === reward.productId)} compact onOpen={() => navigate(`/reward/${reward.id}`)} />
+                <RewardTicket
+                  reward={reward}
+                  product={store.products.find((product) => product.id === reward.productId) || (reward.productName ? { name: reward.productName } : undefined)}
+                  compact
+                  onCopy={(message) => setToast({ message, tone: 'success' })}
+                  onOpen={() => navigate(`/reward/${reward.id}`)}
+                />
               </div>
             ))}
           </div>
@@ -631,11 +659,15 @@ export function CardPage() {
 }
 
 export function RewardPage() {
-  const { id } = useParams()
+  const { id, code } = useParams()
   const store = useStore()
   const [toast, setToast] = useState(null)
-  const reward = store.card.rewards.find((item) => item.id === id)
-  const product = store.products.find((item) => item.id === reward?.productId)
+  const reward = store.card.rewards.find(
+    (item) => (id && item.id === id) || (code && item.shortCode?.toUpperCase() === code.toUpperCase()),
+  )
+  const product =
+    store.products.find((item) => item.id === reward?.productId) ||
+    (reward?.productName ? { name: reward.productName } : undefined)
 
   useEffect(() => {
     let wakeLock

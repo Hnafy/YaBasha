@@ -8,7 +8,7 @@ import { Product } from '../../models/Product.js'
 import { Batch } from '../../models/Batch.js'
 import { getOrCreateCard, ensureDevice, createRecoveryCode, createTransferCode, hashRecoveryCode, compareRecoveryCode, setCardCookie } from '../../utils/cardToken.js'
 import { logAudit } from '../../utils/audit.js'
-import { activateCardPendingStamps } from '../scan/scan.controller.js'
+import { activateCardPendingStamps, maybeIssueReward } from '../scan/scan.controller.js'
 
 function cleanRecovery(code) {
   return String(code || '').replace(/[^0-9A-Z]/gi, '').toUpperCase()
@@ -24,6 +24,7 @@ export const getCard = asyncHandler(async (req, res) => {
   const nextDeviceId = ensureDevice(card, deviceId, req.header('x-device-label') || 'جهاز العميل')
 
   await activateCardPendingStamps(card)
+  await maybeIssueReward({ card })
   await expireRewards(card._id)
   await card.save()
 
@@ -32,6 +33,12 @@ export const getCard = asyncHandler(async (req, res) => {
     Reward.find({ cardId: card._id }).sort({ issuedAt: -1 }).limit(100),
     Batch.findOne({ status: 'active' }).sort({ createdAt: -1 }),
   ])
+
+  const rewardProductIds = [...new Set(rewards.map((r) => r.productId).filter(Boolean))]
+  const rewardProducts = rewardProductIds.length
+    ? await Product.find({ _id: { $in: rewardProductIds } }).select('name').lean()
+    : []
+  const productNameById = new Map(rewardProducts.map((p) => [p._id.toString(), p.name]))
 
   let activeCampaign = null
   if (activeBatch) {
@@ -59,7 +66,10 @@ export const getCard = asyncHandler(async (req, res) => {
         code: s.code,
         meta: s.meta,
       })),
-      rewards: rewards.map((r) => r.toPublicJSON()),
+      rewards: rewards.map((r) => ({
+        ...r.toPublicJSON(),
+        productName: productNameById.get(r.productId.toString()) || null,
+      })),
     },
   })
 })
@@ -230,7 +240,10 @@ export const adminGetCard = asyncHandler(async (req, res) => {
     data: {
       card: card.toPublicJSON(),
       stamps: stamps.map((s) => ({ id: s._id.toString(), day: s.day, status: s.status, scanAt: s.scanAt, code: s.code, meta: s.meta })),
-      rewards: rewards.map((r) => r.toPublicJSON()),
+      rewards: rewards.map((r) => ({
+        ...r.toPublicJSON(),
+        productName: productNameById.get(r.productId.toString()) || null,
+      })),
     },
   })
 })
