@@ -39,14 +39,15 @@ export function QrPrintSheet({ batch, onClose }) {
   const [per, setPer] = useState('3x4')
   const [gap, setGap] = useState(5)
   const [unique, setUnique] = useState(true)
+  const [excludeUsed, setExcludeUsed] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [codes, setCodes] = useState([])
   const previewRef = useRef(null)
 
   useEffect(() => {
     let mounted = true
-    apiClient.get(`/batches/${batch.id}/codes?limit=${Math.min(MAX_LABELS, Math.max(1, batch.quantity || 1))}`)
-      .then((data) => { if (mounted) setCodes((data.codes || []).map((c) => c.code)) })
+    apiClient.get(`/batches/${batch.id}/codes?limit=${Math.min(1000, Math.max(1, batch.quantity || 1))}`)
+      .then((data) => { if (mounted) setCodes(data.codes || []) })
       .catch(() => { if (mounted) setCodes([]) })
     return () => { mounted = false }
   }, [batch.id, batch.quantity])
@@ -81,14 +82,18 @@ export function QrPrintSheet({ batch, onClose }) {
     return { cols, rows, gap: safeGap, w, h: w * FRAME_RATIO, per: cols * rows }
   }, [per, gap])
 
+  const usedCount = useMemo(() => codes.filter((c) => c.status === 'used').length, [codes])
+
   const labels = useMemo(() => {
     const normalizedBase = normalizeUrl(baseUrl) || `${window.location.origin}/s/`
     const base = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`
     const total = Math.min(MAX_LABELS, Math.max(0, Math.floor(Number(count) || 0)))
-    const real = codes.slice(0, total).map((code) => `${base}${code}`)
-    if (real.length) return real
+    if (codes.length) {
+      const pool = excludeUsed ? codes.filter((c) => c.status !== 'used') : codes
+      return pool.slice(0, total).map((c) => `${base}${c.code}`)
+    }
     return Array.from({ length: total }, (_, index) => (unique ? withUniqueCode(`${base}${batch.code}`, index) : `${base}${batch.code}`))
-  }, [baseUrl, count, unique, codes, batch.code])
+  }, [baseUrl, count, unique, codes, excludeUsed, batch.code])
 
   const pages = useMemo(() => {
     const result = []
@@ -134,9 +139,17 @@ export function QrPrintSheet({ batch, onClose }) {
           <Input className="num text-start" dir="ltr" type="number" min="2" max="15" value={gap} onChange={(event) => setGap(Number(event.target.value))} />
         </Field>
 
-        <label className="mb-5 flex cursor-pointer items-start gap-2 text-sm font-semibold text-brown-700">
+        <label className="mb-3 flex cursor-pointer items-start gap-2 text-sm font-semibold text-brown-700">
           <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-burgundy-500" checked={unique} onChange={(event) => setUnique(event.target.checked)} />
           <span>كود فريد لكل ملصق</span>
+        </label>
+
+        <label className="mb-5 flex cursor-pointer items-start gap-2 text-sm font-semibold text-brown-700">
+          <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-burgundy-500" checked={excludeUsed} onChange={(event) => setExcludeUsed(event.target.checked)} />
+          <span>
+            استبعاد الأكواد المستخدمة
+            {usedCount > 0 ? <span className="num ms-1 text-xs font-normal text-brown-500">({usedCount})</span> : null}
+          </span>
         </label>
 
         <div className="mb-4 rounded-md bg-cream-50 p-3 text-xs leading-6 text-brown-700">
